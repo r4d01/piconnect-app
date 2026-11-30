@@ -59,7 +59,7 @@ Requires Android 5.0 or newer. Hiding the on-screen keyboard works best on Andro
 
 ### 🧵 Optional: tmux in the remote shell
 
-With [tmux](https://github.com/tmux/tmux/wiki), programs in the remote shell keep running after you disconnect. The `piconnect-tmux` script attaches every Raspberry Pi Connect remote shell to the tmux session `piconn`, and logs out when you leave it. Press Esc during the countdown to skip. In that session, Ctrl+D has to be pressed twice to close a shell, so a stray Ctrl+D doesn't end the session.
+With [tmux](https://github.com/tmux/tmux/wiki), programs in the remote shell keep running after you disconnect. The `piconnect-tmux` script attaches every Raspberry Pi Connect remote shell to the tmux session `piconn`, and logs out when you leave it. During the countdown, press Enter to attach right away or Esc to skip tmux. In that session, Ctrl+D has to be pressed twice to close a shell, so a stray Ctrl+D doesn't end the session.
 
 After your first connection to your Pi, open a remote shell and run:
 
@@ -68,7 +68,7 @@ sudo apt install tmux
 curl -fsSL https://raw.githubusercontent.com/r4d01/piconnect-app/main/extras/piconnect-tmux-install.sh | bash
 ```
 
-This installs the scripts from the latest release. When a newer release comes out, the remote shell prints the `curl` command above and counts down from 10. Press **y** during the countdown to update. Esc, or letting it run out, skips the update. After updating, it asks you to reconnect and logs out. You can also update at any time by running the command yourself.
+This installs the scripts from the latest release. When a newer release comes out, the remote shell prints the `curl` command above and counts down from 10. Press **y** during the countdown to update. Enter, Esc, or letting it run out skips the update. After updating, it asks you to reconnect and logs out. You can also update at any time by running the command yourself.
 
 ### 🔄 Upgrading
 

@@ -12,6 +12,7 @@ There is no Gradle wrapper in the repo, and the Android SDK build tools don't ru
 
 - Every push to `main` uploads the debug APK as a workflow artifact.
 - Pushing a `v*` tag also attaches the APK to a GitHub Release.
+- Before tagging a release, bump `app/build.gradle` in the commit being tagged: `versionName` matches the tag without the `v` (`v1.13` → `"1.13"`) and `versionCode` goes up by one.
 
 On an x86_64 machine with JDK 17 and the Android SDK: `gradle assembleDebug`, `gradle installDebug`, `gradle lint`. There are no tests.
 
