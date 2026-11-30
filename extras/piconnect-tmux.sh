@@ -11,7 +11,9 @@ TAG=""
 LATEST_RELEASE_API="https://api.github.com/repos/r4d01/piconnect-app/releases/latest"
 INSTALL_CMD="curl -fsSL https://raw.githubusercontent.com/r4d01/piconnect-app/main/extras/piconnect-tmux-install.sh | bash"
 
-# Print the update command if a newer release than TAG is out. Gives up quickly when offline.
+# check_update [script arguments]
+# If a newer release than TAG is out, print the update command, count down, run it and
+# restart as the new version. Gives up quickly when offline.
 check_update() {
     local latest
     [ -n "${TAG}" ] || return 0
@@ -23,10 +25,18 @@ check_update() {
         return 0
     fi
     latest="$(printf '%s\n' "${latest}" | sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)"
-    if [ -n "${latest}" ] && [ "${latest}" != "${TAG}" ]; then
-        printf 'piconnect-tmux %s is available (installed: %s). To update, run:\n  %s\n' \
-            "${latest}" "${TAG}" "${INSTALL_CMD}"
+    [ -n "${latest}" ] && [ "${latest}" != "${TAG}" ] || return 0
+
+    printf 'piconnect-tmux %s is available (installed: %s). Update command:\n  %s\n' \
+        "${latest}" "${TAG}" "${INSTALL_CMD}"
+    if ! countdown "Updating"; then
+        echo "Update skipped."
+        return 0
     fi
+    if bash -o pipefail -c "${INSTALL_CMD}"; then
+        exec "${HOME}/.local/bin/piconnect-tmux.sh" "$@"
+    fi
+    echo "Update failed; continuing with ${TAG}."
 }
 
 # countdown MESSAGE
@@ -51,7 +61,7 @@ countdown() {
 [ -z "${TMUX}" ] || exit 1
 command -v tmux >/dev/null 2>&1 || exit 1
 
-check_update
+check_update "$@"
 
 if ! countdown "Attaching to tmux session ${TMUX_SESSION}"; then
     printf "\rSkipped tmux. Run 'tmux new -A -s \"%s\"' to attach later." "${TMUX_SESSION}"
