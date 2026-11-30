@@ -59,7 +59,7 @@ Requires Android 5.0 or newer. Hiding the on-screen keyboard works best on Andro
 
 ### 🧵 Optional: tmux in the remote shell
 
-With [tmux](https://github.com/tmux/tmux/wiki), programs in the remote shell keep running after you disconnect. The `piconnect-tmux` script attaches every Raspberry Pi Connect remote shell to the tmux session `piconn`, and logs out when you leave it. Press any key during the countdown to skip.
+With [tmux](https://github.com/tmux/tmux/wiki), programs in the remote shell keep running after you disconnect. The `piconnect-tmux` script attaches every Raspberry Pi Connect remote shell to the tmux session `piconn`, and logs out when you leave it. Press any key during the countdown to skip. In that session, Ctrl+D has to be pressed twice to close a shell, so a stray Ctrl+D doesn't end the session.
 
 After your first connection to your Pi, open a remote shell and run:
 

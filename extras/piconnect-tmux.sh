@@ -80,7 +80,8 @@ if ! countdown "Attaching to tmux session ${TMUX_SESSION}"; then
     exit 1
 fi
 
-# attach to session or create it
-tmux new -A -s "${TMUX_SESSION}" || exit 1
+# Attach to the session or create it. IGNOREEOF=1 is set only in the new session's environment,
+# so its shells need Ctrl+D twice to exit, which keeps one stray Ctrl+D from ending the session.
+tmux new -A -s "${TMUX_SESSION}" -e IGNOREEOF=1 || exit 1
 
 offer_logout

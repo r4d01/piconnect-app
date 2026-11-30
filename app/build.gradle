@@ -10,8 +10,8 @@ android {
         applicationId "com.r4d01.piconnect"
         minSdk 21
         targetSdk 34
-        versionCode 8
-        versionName "1.11"
+        versionCode 9
+        versionName "1.12"
     }
 
     buildTypes {
