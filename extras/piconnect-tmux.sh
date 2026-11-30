@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Offer to attach to a tmux session, then offer to log out when it ends.
+# Offer to update when a newer release is out, then to attach to a tmux session, then to
+# log out when it ends.
 # Usage: piconnect-tmux.sh [session-name] [seconds]
 # Exit status: 0 = caller should log out, 1 = stay in the shell
 
@@ -17,21 +18,17 @@ INSTALL_CMD="curl -fsSL https://raw.githubusercontent.com/r4d01/piconnect-app/ma
 # reconnect and log out (exit 0), unless they cancel (exit 1). Gives up quickly when offline.
 check_update() {
     local latest
-    [ -n "${TAG}" ] || return 0
-    if command -v curl >/dev/null 2>&1; then
-        latest="$(curl -fsSL --max-time 2 "${LATEST_RELEASE_API}" 2>/dev/null)"
-    elif command -v wget >/dev/null 2>&1; then
-        latest="$(wget -qO- --timeout=2 "${LATEST_RELEASE_API}" 2>/dev/null)"
-    else
-        return 0
-    fi
-    latest="$(printf '%s\n' "${latest}" | sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)"
+    # INSTALL_CMD needs curl, so there's no point checking without it
+    [ -n "${TAG}" ] && command -v curl >/dev/null 2>&1 || return 0
+    # Same tag_name parsing as piconnect-tmux-install.sh; keep them in sync
+    latest="$(curl -fsSL --max-time 2 "${LATEST_RELEASE_API}" 2>/dev/null |
+        sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)"
     [ -n "${latest}" ] && [ "${latest}" != "${TAG}" ] || return 0
 
     printf 'piconnect-tmux %s is available (installed: %s). Update command:\n  %s\n' \
         "${latest}" "${TAG}" "${INSTALL_CMD}"
-    if countdown "Skipping update" "${UPDATE_PROMPT_SECONDS}" "press y to update" ||
-        [[ "${COUNTDOWN_KEY}" != [yY] ]]; then
+    countdown "Skipping update" "${UPDATE_PROMPT_SECONDS}" "press y to update"
+    if [[ "${COUNTDOWN_KEY}" != [yY] ]]; then
         echo "Update skipped."
         return 0
     fi
@@ -40,11 +37,14 @@ check_update() {
         return 0
     fi
     echo "Updated to ${latest}. Reconnect to use the new version."
-    if ! countdown "Logging out"; then
-        echo "Logout cancelled."
-        exit 1
-    fi
-    exit 0
+    offer_logout
+}
+
+# Count down to logging out: exit 0 (caller logs out), or exit 1 (stay) if cancelled.
+offer_logout() {
+    countdown "Logging out" && exit 0
+    echo "Logout cancelled."
+    exit 1
 }
 
 # countdown MESSAGE [SECONDS] [HINT]
@@ -83,9 +83,4 @@ fi
 # attach to session or create it
 tmux new -A -s "${TMUX_SESSION}" || exit 1
 
-if ! countdown "Logging out"; then
-    echo "Logout cancelled."
-    exit 1
-fi
-
-exit 0
+offer_logout

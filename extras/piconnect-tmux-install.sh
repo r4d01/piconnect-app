@@ -34,12 +34,11 @@ src_dir=""
 if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
     src_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
+# Local files get no tag, which turns the installed script's update check off
 tag=""
-if [ -n "${src_dir}" ] && [ -f "${src_dir}/piconnect-tmux.sh" ] && [ -f "${src_dir}/piconnect-tmux.bashrc" ]; then
-    # Local checkout: use its nearest tag, if any
-    tag="$(git -C "${src_dir}" describe --tags --abbrev=0 2>/dev/null || true)"
-else
+if [ -z "${src_dir}" ] || [ ! -f "${src_dir}/piconnect-tmux.sh" ] || [ ! -f "${src_dir}/piconnect-tmux.bashrc" ]; then
     download "${LATEST_RELEASE_API}" "${tmp_dir}/release.json"
+    # Same tag_name parsing as piconnect-tmux.sh; keep them in sync
     tag="$(sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' "${tmp_dir}/release.json" | head -n 1)"
     [ -n "${tag}" ] || { echo "Could not find the latest release tag." >&2; exit 1; }
     echo "Downloading ${tag} from ${REPO_RAW}"
