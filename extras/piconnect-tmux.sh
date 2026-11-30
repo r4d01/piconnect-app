@@ -27,8 +27,8 @@ check_update() {
 
     printf 'piconnect-tmux %s is available (installed: %s). Update command:\n  %s\n' \
         "${latest}" "${TAG}" "${INSTALL_CMD}"
-    countdown "Skipping update" "${UPDATE_PROMPT_SECONDS}" "press y to update"
-    if [[ "${COUNTDOWN_KEY}" != [yY] ]]; then
+    countdown "Skipping update" "${UPDATE_PROMPT_SECONDS}" "press y to update, Esc to skip" "yY"
+    if [ -z "${COUNTDOWN_KEY}" ]; then
         echo "Update skipped."
         return 0
     fi
@@ -47,20 +47,33 @@ offer_logout() {
     exit 1
 }
 
-# countdown MESSAGE [SECONDS] [HINT]
-# Returns 0 if the countdown finishes, or 1 if a key was pressed to cancel; the key is left
-# in COUNTDOWN_KEY.
+# countdown MESSAGE [SECONDS] [HINT] [KEYS]
+# Returns 0 if the countdown finishes, or 1 if stopped by Esc or one of KEYS. The key that
+# stopped it is left in COUNTDOWN_KEY (empty for Esc). Other keys are ignored.
 countdown() {
-    local i
+    local i j key
     COUNTDOWN_KEY=""
     for ((i = ${2:-${WAIT_SECONDS}}; i > 0; i--)); do
-        printf '\r\033[K%s in %d... (%s) ' "${1}" "${i}" "${3:-"press any key to cancel"}"
-        if read -rsn1 -t 1 COUNTDOWN_KEY; then
-            # Discard leftover bytes from keys like arrows that send several characters
-            while read -rsn1 -t 0.01; do :; done
-            printf '\r\033[K'
-            return 1
-        fi
+        printf '\r\033[K%s in %d... (%s) ' "${1}" "${i}" "${3:-"press Esc to cancel"}"
+        # Poll in tenths of a second so a key stops the countdown promptly
+        for ((j = 0; j < 10; j++)); do
+            key=""
+            read -rsn1 -t 0.1 key
+            if [ "${key}" = $'\e' ]; then
+                # Esc alone sends just this byte; arrows and other special keys send more right after
+                if read -rsn1 -t 0.01; then
+                    while read -rsn1 -t 0.01; do :; done
+                    continue
+                fi
+                printf '\r\033[K'
+                return 1
+            fi
+            if [[ -n "${key}" && "${4:-}" == *"${key}"* ]]; then
+                COUNTDOWN_KEY="${key}"
+                printf '\r\033[K'
+                return 1
+            fi
+        done
     done
     printf '\r\033[K'
     return 0
