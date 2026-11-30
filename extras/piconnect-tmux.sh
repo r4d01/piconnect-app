@@ -9,13 +9,15 @@ WAIT_SECONDS="${2:-3}"
 # Release tag this copy was installed from; set by piconnect-tmux-install.sh. Empty skips the update check.
 TAG=""
 LATEST_RELEASE_API="https://api.github.com/repos/r4d01/piconnect-app/releases/latest"
+UPDATE_PROMPT_SECONDS=10
 INSTALL_CMD="curl -fsSL https://raw.githubusercontent.com/r4d01/piconnect-app/main/extras/piconnect-tmux-install.sh | bash"
 
 # check_update [script arguments]
-# If a newer release than TAG is out, print the update command, count down, run it and
-# restart as the new version. Gives up quickly when offline.
+# If a newer release than TAG is out, print the update command and ask before running it;
+# no answer within UPDATE_PROMPT_SECONDS means no. After updating, restart as the new version.
+# Gives up quickly when offline.
 check_update() {
-    local latest
+    local latest key
     [ -n "${TAG}" ] || return 0
     if command -v curl >/dev/null 2>&1; then
         latest="$(curl -fsSL --max-time 2 "${LATEST_RELEASE_API}" 2>/dev/null)"
@@ -29,10 +31,13 @@ check_update() {
 
     printf 'piconnect-tmux %s is available (installed: %s). Update command:\n  %s\n' \
         "${latest}" "${TAG}" "${INSTALL_CMD}"
-    if ! countdown "Updating"; then
+    printf 'Update now? [y/N] (%ds) ' "${UPDATE_PROMPT_SECONDS}"
+    if ! read -rsn1 -t "${UPDATE_PROMPT_SECONDS}" key || [[ "${key}" != [yY] ]]; then
+        echo
         echo "Update skipped."
         return 0
     fi
+    echo
     if bash -o pipefail -c "${INSTALL_CMD}"; then
         exec "${HOME}/.local/bin/piconnect-tmux.sh" "$@"
     fi
