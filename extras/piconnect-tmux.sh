@@ -12,12 +12,11 @@ LATEST_RELEASE_API="https://api.github.com/repos/r4d01/piconnect-app/releases/la
 UPDATE_PROMPT_SECONDS=10
 INSTALL_CMD="curl -fsSL https://raw.githubusercontent.com/r4d01/piconnect-app/main/extras/piconnect-tmux-install.sh | bash"
 
-# check_update [script arguments]
-# If a newer release than TAG is out, print the update command and ask before running it;
-# no answer within UPDATE_PROMPT_SECONDS means no. After updating, restart as the new version.
-# Gives up quickly when offline.
+# If a newer release than TAG is out, print the update command and count down; pressing y
+# runs it, anything else or the countdown ending skips it. After updating, ask the user to
+# reconnect and log out (exit 0), unless they cancel (exit 1). Gives up quickly when offline.
 check_update() {
-    local latest key
+    local latest
     [ -n "${TAG}" ] || return 0
     if command -v curl >/dev/null 2>&1; then
         latest="$(curl -fsSL --max-time 2 "${LATEST_RELEASE_API}" 2>/dev/null)"
@@ -31,26 +30,32 @@ check_update() {
 
     printf 'piconnect-tmux %s is available (installed: %s). Update command:\n  %s\n' \
         "${latest}" "${TAG}" "${INSTALL_CMD}"
-    printf 'Update now? [y/N] (%ds) ' "${UPDATE_PROMPT_SECONDS}"
-    if ! read -rsn1 -t "${UPDATE_PROMPT_SECONDS}" key || [[ "${key}" != [yY] ]]; then
-        echo
+    if countdown "Skipping update" "${UPDATE_PROMPT_SECONDS}" "press y to update" ||
+        [[ "${COUNTDOWN_KEY}" != [yY] ]]; then
         echo "Update skipped."
         return 0
     fi
-    echo
-    if bash -o pipefail -c "${INSTALL_CMD}"; then
-        exec "${HOME}/.local/bin/piconnect-tmux.sh" "$@"
+    if ! bash -o pipefail -c "${INSTALL_CMD}"; then
+        echo "Update failed; continuing with ${TAG}."
+        return 0
     fi
-    echo "Update failed; continuing with ${TAG}."
+    echo "Updated to ${latest}. Reconnect to use the new version."
+    if ! countdown "Logging out"; then
+        echo "Logout cancelled."
+        exit 1
+    fi
+    exit 0
 }
 
-# countdown MESSAGE
-# Returns 0 if the countdown finishes, or 1 if a key was pressed to cancel.
+# countdown MESSAGE [SECONDS] [HINT]
+# Returns 0 if the countdown finishes, or 1 if a key was pressed to cancel; the key is left
+# in COUNTDOWN_KEY.
 countdown() {
     local i
-    for ((i = WAIT_SECONDS; i > 0; i--)); do
-        printf '\r%s in %d... (press any key to cancel) ' "${1}" "${i}"
-        if read -rsn1 -t 1; then
+    COUNTDOWN_KEY=""
+    for ((i = ${2:-${WAIT_SECONDS}}; i > 0; i--)); do
+        printf '\r\033[K%s in %d... (%s) ' "${1}" "${i}" "${3:-"press any key to cancel"}"
+        if read -rsn1 -t 1 COUNTDOWN_KEY; then
             # Discard leftover bytes from keys like arrows that send several characters
             while read -rsn1 -t 0.01; do :; done
             printf '\r\033[K'
@@ -66,7 +71,7 @@ countdown() {
 [ -z "${TMUX}" ] || exit 1
 command -v tmux >/dev/null 2>&1 || exit 1
 
-check_update "$@"
+check_update
 
 if ! countdown "Attaching to tmux session ${TMUX_SESSION}"; then
     printf "\rSkipped tmux. Run 'tmux new -A -s \"%s\"' to attach later." "${TMUX_SESSION}"
