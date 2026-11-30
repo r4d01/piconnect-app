@@ -6,6 +6,29 @@
 TMUX_SESSION="${1:-"piconn"}"
 WAIT_SECONDS="${2:-3}"
 
+# Release tag this copy was installed from; set by piconnect-tmux-install.sh. Empty skips the update check.
+TAG=""
+LATEST_RELEASE_API="https://api.github.com/repos/r4d01/piconnect-app/releases/latest"
+INSTALL_CMD="curl -fsSL https://raw.githubusercontent.com/r4d01/piconnect-app/main/extras/piconnect-tmux-install.sh | bash"
+
+# Print the update command if a newer release than TAG is out. Gives up quickly when offline.
+check_update() {
+    local latest
+    [ -n "${TAG}" ] || return 0
+    if command -v curl >/dev/null 2>&1; then
+        latest="$(curl -fsSL --max-time 2 "${LATEST_RELEASE_API}" 2>/dev/null)"
+    elif command -v wget >/dev/null 2>&1; then
+        latest="$(wget -qO- --timeout=2 "${LATEST_RELEASE_API}" 2>/dev/null)"
+    else
+        return 0
+    fi
+    latest="$(printf '%s\n' "${latest}" | sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)"
+    if [ -n "${latest}" ] && [ "${latest}" != "${TAG}" ]; then
+        printf 'piconnect-tmux %s is available (installed: %s). To update, run:\n  %s\n' \
+            "${latest}" "${TAG}" "${INSTALL_CMD}"
+    fi
+}
+
 # countdown MESSAGE
 # Returns 0 if the countdown finishes, or 1 if a key was pressed to cancel.
 countdown() {
@@ -27,6 +50,8 @@ countdown() {
 [ -n "${CONNECT_TTY}" ] || exit 1
 [ -z "${TMUX}" ] || exit 1
 command -v tmux >/dev/null 2>&1 || exit 1
+
+check_update
 
 if ! countdown "Attaching to tmux session ${TMUX_SESSION}"; then
     printf "\rSkipped tmux. Run 'tmux new -A -s \"%s\"' to attach later." "${TMUX_SESSION}"

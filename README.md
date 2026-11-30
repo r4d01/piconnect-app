@@ -68,7 +68,7 @@ sudo apt install tmux
 curl -fsSL https://raw.githubusercontent.com/r4d01/piconnect-app/main/extras/piconnect-tmux-install.sh | bash
 ```
 
-To update, run the `curl` command again.
+This installs the scripts from the latest release. When a newer release comes out, the remote shell prints the `curl` command above. Run it again to update.
 
 ### 🔄 Upgrading
 

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Install piconnect-tmux.sh into ~/.local/bin and add (or replace) its section in ~/.bashrc.
-# Uses the files next to this script, or downloads them from GitHub when run as:
+# Uses the files next to this script, or downloads them from the latest GitHub release when run as:
 #   curl -fsSL https://raw.githubusercontent.com/r4d01/piconnect-app/main/extras/piconnect-tmux-install.sh | bash
+# The release tag is written into the installed script, which uses it to spot newer releases.
 
 set -euo pipefail
 
-REPO_RAW="https://raw.githubusercontent.com/r4d01/piconnect-app/main/extras"
+REPO_RAW="https://raw.githubusercontent.com/r4d01/piconnect-app"
+LATEST_RELEASE_API="https://api.github.com/repos/r4d01/piconnect-app/releases/latest"
 BIN="${HOME}/.local/bin/piconnect-tmux.sh"
 RC="${HOME}/.bashrc"
 BACKUP="${HOME}/.bashrc.piconnect-tmux.bak"
@@ -32,19 +34,29 @@ src_dir=""
 if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
     src_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
-if [ -z "${src_dir}" ] || [ ! -f "${src_dir}/piconnect-tmux.sh" ] || [ ! -f "${src_dir}/piconnect-tmux.bashrc" ]; then
-    echo "Downloading from ${REPO_RAW}"
+tag=""
+if [ -n "${src_dir}" ] && [ -f "${src_dir}/piconnect-tmux.sh" ] && [ -f "${src_dir}/piconnect-tmux.bashrc" ]; then
+    # Local checkout: use its nearest tag, if any
+    tag="$(git -C "${src_dir}" describe --tags --abbrev=0 2>/dev/null || true)"
+else
+    download "${LATEST_RELEASE_API}" "${tmp_dir}/release.json"
+    tag="$(sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' "${tmp_dir}/release.json" | head -n 1)"
+    [ -n "${tag}" ] || { echo "Could not find the latest release tag." >&2; exit 1; }
+    echo "Downloading ${tag} from ${REPO_RAW}"
     src_dir="${tmp_dir}/src"
     mkdir -p "${src_dir}"
-    download "${REPO_RAW}/piconnect-tmux.sh" "${src_dir}/piconnect-tmux.sh"
-    download "${REPO_RAW}/piconnect-tmux.bashrc" "${src_dir}/piconnect-tmux.bashrc"
+    download "${REPO_RAW}/${tag}/extras/piconnect-tmux.sh" "${src_dir}/piconnect-tmux.sh"
+    download "${REPO_RAW}/${tag}/extras/piconnect-tmux.bashrc" "${src_dir}/piconnect-tmux.bashrc"
 fi
+# The tag goes into a sed replacement and a shell string, so allow only plain characters
+[[ "${tag}" =~ ^[A-Za-z0-9._-]*$ ]] || { echo "Unexpected tag '${tag}'." >&2; exit 1; }
 snippet="${src_dir}/piconnect-tmux.bashrc"
 [ -s "${snippet}" ] || { echo "${snippet} is empty." >&2; exit 1; }
 
-# Install the script
-install -D -m 755 "${src_dir}/piconnect-tmux.sh" "${BIN}"
-echo "Installed ${BIN}"
+# Install the script with the tag filled in
+sed "s/^TAG=.*/TAG=\"${tag}\"/" "${src_dir}/piconnect-tmux.sh" >"${tmp_dir}/piconnect-tmux.sh"
+install -D -m 755 "${tmp_dir}/piconnect-tmux.sh" "${BIN}"
+echo "Installed ${BIN} (${tag:-no release tag, update check off})"
 
 # Add or replace the section in .bashrc
 touch "${RC}"
