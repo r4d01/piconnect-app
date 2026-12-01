@@ -97,8 +97,17 @@ if ! countdown "Attaching to tmux session ${TMUX_SESSION}"; then
     exit 1
 fi
 
-# Attach to the session or create it. IGNOREEOF=1 is set only in the new session's environment,
-# so its shells need Ctrl+D twice to exit, which keeps one stray Ctrl+D from ending the session.
+# IGNOREEOF=1 is set only in the new session's environment, so its shells need Ctrl+D twice to
+# exit, which keeps one stray Ctrl+D from ending the session.
+# The remote shell runs inside the rpi-connect systemd user service, and so would a tmux server
+# started from it, so restarting Pi Connect would kill the session. Start a missing session in
+# its own systemd scope instead. If that fails, the attach below creates it the old way.
+if ! tmux has-session -t "=${TMUX_SESSION}" 2>/dev/null && command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope --quiet --collect \
+        tmux new -d -s "${TMUX_SESSION}" -e IGNOREEOF=1 >/dev/null 2>&1 || true
+fi
+
+# Attach to the session, or create it if it still doesn't exist
 tmux new -A -s "${TMUX_SESSION}" -e IGNOREEOF=1 || exit 1
 
 offer_logout
