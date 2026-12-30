@@ -72,7 +72,8 @@ public class MainActivity extends Activity {
     // page and every element around the focused one scrolled to the origin: CSS
     // blocks scrolling by the user, but Pi Connect focuses a hidden input for keyboard
     // capture (in the remote shell, the terminal's textarea, which follows the cursor)
-    // and the WebView scrolls it into view, on focus and while typing.
+    // and the WebView scrolls it into view, on focus and while typing. Scrolls that
+    // scroll keys (Space, arrows, Page Up/Down, Home, End) cause are undone too.
     // Controls are found by visible label, aria-label or title, not by tag.
     private static final String PAGE_JS =
             "(function() {" +
@@ -122,13 +123,25 @@ public class MainActivity extends Activity {
             "  schedule();" +
             // Scroll events of elements don't bubble, hence the capturing listener.
             // Elements that don't contain the focused one (like a terminal's
-            // scrollback) keep scrolling normally.
+            // scrollback) keep scrolling normally, except right after a scroll key:
+            // the shell reads keys without stopping their default action, so Space,
+            // arrows and the like also scroll the page, and are undone here. Last
+            // positions are kept for that; the key's default action isn't blocked
+            // in case that also stops the key from reaching the Pi.
+            "  var keyScrollUntil = 0, positions = new WeakMap();" +
+            "  window.addEventListener('keydown', function(e) {" +
+            "    if (/^( |Spacebar|Page(Up|Down)|Home|End|Arrow(Up|Down|Left|Right))$/.test(e.key))" +
+            "      keyScrollUntil = e.timeStamp + 500;" +
+            "  }, true);" +
             "  window.addEventListener('scroll', function(e) {" +
             "    if (!document.documentElement.classList.contains('piapp-session')) return;" +
             "    var el = e.target, focused = document.activeElement;" +
-            "    if (el === document) window.scrollTo(0, 0);" +
-            "    else if (focused && focused !== el && el.contains(focused))" +
-            "      el.scrollTo({left: 0, top: 0, behavior: 'instant'});" +
+            "    if (el === document) { window.scrollTo(0, 0); return; }" +
+            "    if (el === focused) return;" +
+            "    var keep = e.timeStamp < keyScrollUntil ? positions.get(el) || {left: 0, top: 0}" +
+            "        : focused && el.contains(focused) ? {left: 0, top: 0} : null;" +
+            "    if (keep) el.scrollTo({left: keep.left, top: keep.top, behavior: 'instant'});" +
+            "    else positions.set(el, {left: el.scrollLeft, top: el.scrollTop});" +
             "  }, true);" +
             // Pi Connect uses Turbo, whose in-page navigations never reach
             // shouldOverrideUrlLoading, so they're checked here too.
