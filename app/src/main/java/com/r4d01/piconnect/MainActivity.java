@@ -69,10 +69,10 @@ public class MainActivity extends Activity {
     //   stays out of the way if the user leaves; it re-arms when the control
     //   disappears (e.g. after disconnecting);
     // On session pages (marked by URL with the piapp-session class) it also keeps the
-    // page scrolled to the origin: CSS blocks scrolling by the user, but Pi Connect
-    // focuses a hidden input for keyboard capture and the WebView scrolls it into view.
-    // In the remote shell, typing does the same with the terminal's (xterm.js) hidden
-    // textarea, which can scroll any element around the terminal, not just the window.
+    // page and every element around the focused one scrolled to the origin: CSS
+    // blocks scrolling by the user, but Pi Connect focuses a hidden input for keyboard
+    // capture (in the remote shell, the terminal's textarea, which follows the cursor)
+    // and the WebView scrolls it into view, on focus and while typing.
     // Controls are found by visible label, aria-label or title, not by tag.
     private static final String PAGE_JS =
             "(function() {" +
@@ -120,15 +120,15 @@ public class MainActivity extends Activity {
             "      {childList: true, subtree: true, characterData: true," +
             "       attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'hidden']});" +
             "  schedule();" +
-            // Scroll events of elements don't bubble, hence the capturing listener. The
-            // terminal's own scrollback (.xterm-viewport) has to stay scrollable.
+            // Scroll events of elements don't bubble, hence the capturing listener.
+            // Elements that don't contain the focused one (like a terminal's
+            // scrollback) keep scrolling normally.
             "  window.addEventListener('scroll', function(e) {" +
             "    if (!document.documentElement.classList.contains('piapp-session')) return;" +
-            "    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);" +
-            "    var el = e.target;" +
-            "    if (!(el instanceof Element) || el.matches('.xterm-viewport, textarea')) return;" +
-            "    if (!el.closest('.xterm') && !el.querySelector('.xterm')) return;" +
-            "    if (el.scrollLeft || el.scrollTop) el.scrollTo({left: 0, top: 0, behavior: 'instant'});" +
+            "    var el = e.target, focused = document.activeElement;" +
+            "    if (el === document) window.scrollTo(0, 0);" +
+            "    else if (focused && focused !== el && el.contains(focused))" +
+            "      el.scrollTo({left: 0, top: 0, behavior: 'instant'});" +
             "  }, true);" +
             // Pi Connect uses Turbo, whose in-page navigations never reach
             // shouldOverrideUrlLoading, so they're checked here too.
