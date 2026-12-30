@@ -48,7 +48,7 @@ You don't need SSH, a VPN, port forwarding or a direct connection to your Pi. A 
 3. **Install it on your Android device.** You'll need to allow installing apps from unknown sources for your browser or file manager.
 4. **Open PiConnect**, sign in with your Raspberry Pi ID, and choose **Connect via** next to one of your devices.
 
-Requires Android 5.0 or newer. Hiding the on-screen keyboard works best on Android 11 or newer.
+Requires Android 12 or newer.
 
 ### 💡 Recommended setup
 

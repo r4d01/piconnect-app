@@ -6,9 +6,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.hardware.input.InputManager;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
@@ -165,7 +165,6 @@ public class MainActivity extends Activity {
     private boolean loadFailed;
     private final Runnable slowLoad = () -> showLoadProblem(R.string.load_slow);
     private InputManager inputManager;
-    private Boolean imeBlocked;
     private int imeHeight;
     private final InputManager.InputDeviceListener keyboardListener =
             new InputManager.InputDeviceListener() {
@@ -236,24 +235,10 @@ public class MainActivity extends Activity {
                 if (request.isForMainFrame()) onLoadFailed();
             }
 
-            @SuppressWarnings("deprecation")
-            @Override
-            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                // Called instead of the method above before Android 6, for main frames only.
-                onLoadFailed();
-            }
-
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 // Subframes aren't restricted.
                 return request.isForMainFrame() && !allowInApp(request.getUrl());
-            }
-
-            @SuppressWarnings("deprecation")
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                // Called instead of the method above before Android 7.
-                return !allowInApp(Uri.parse(url));
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
@@ -297,34 +282,32 @@ public class MainActivity extends Activity {
         inputManager.registerInputDeviceListener(keyboardListener, null);
         updateImeBlock();
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            container.setOnApplyWindowInsetsListener((v, insets) -> {
-                // The page sits between the system bars (and clear of a display
-                // cutout): the container's padding keeps its children there.
-                Insets bars = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                boolean changed = bars.left != v.getPaddingLeft() || bars.top != v.getPaddingTop()
-                        || bars.right != v.getPaddingRight() || bars.bottom != v.getPaddingBottom();
-                if (changed) v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                // The page is shrunk above the on-screen keyboard here, not by the
-                // WebView: it measures the keyboard against its own unscaled size
-                // (see applyScale) and would leave a gap above it. So the WebView
-                // doesn't get the keyboard's inset. The keyboard's inset includes the
-                // navigation bar, which the padding already leaves room for.
-                int height = insets.isVisible(WindowInsets.Type.ime())
-                        ? Math.max(0, insets.getInsets(WindowInsets.Type.ime()).bottom - bars.bottom) : 0;
-                if (height != imeHeight) {
-                    imeHeight = height;
-                    changed = true;
-                }
-                if (changed) v.post(this::applyScales);
-                return new WindowInsets.Builder(insets)
-                        .setInsets(WindowInsets.Type.ime(), Insets.NONE)
-                        .setInsets(WindowInsets.Type.systemBars(), Insets.NONE)
-                        .setInsets(WindowInsets.Type.displayCutout(), Insets.NONE)
-                        .build();
-            });
-        }
+        container.setOnApplyWindowInsetsListener((v, insets) -> {
+            // The page sits between the system bars (and clear of a display
+            // cutout): the container's padding keeps its children there.
+            Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            boolean changed = bars.left != v.getPaddingLeft() || bars.top != v.getPaddingTop()
+                    || bars.right != v.getPaddingRight() || bars.bottom != v.getPaddingBottom();
+            if (changed) v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            // The page is shrunk above the on-screen keyboard here, not by the
+            // WebView: it measures the keyboard against its own unscaled size
+            // (see applyScale) and would leave a gap above it. So the WebView
+            // doesn't get the keyboard's inset. The keyboard's inset includes the
+            // navigation bar, which the padding already leaves room for.
+            int height = insets.isVisible(WindowInsets.Type.ime())
+                    ? Math.max(0, insets.getInsets(WindowInsets.Type.ime()).bottom - bars.bottom) : 0;
+            if (height != imeHeight) {
+                imeHeight = height;
+                changed = true;
+            }
+            if (changed) v.post(this::applyScales);
+            return new WindowInsets.Builder(insets)
+                    .setInsets(WindowInsets.Type.ime(), Insets.NONE)
+                    .setInsets(WindowInsets.Type.systemBars(), Insets.NONE)
+                    .setInsets(WindowInsets.Type.displayCutout(), Insets.NONE)
+                    .build();
+        });
 
         container.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             // Deferred: changing child layout params during a layout pass can be dropped.
@@ -382,46 +365,37 @@ public class MainActivity extends Activity {
         webView.loadUrl(url != null ? url : HOME_URL);
     }
 
-    @SuppressWarnings("deprecation")
     private float defaultScale() {
-        DisplayMetrics m = new DisplayMetrics();
-        getWindowManager().getDefaultDisplay().getRealMetrics(m);
-        double inches = Math.hypot(m.widthPixels / m.xdpi, m.heightPixels / m.ydpi);
+        Rect screen = getWindowManager().getMaximumWindowMetrics().getBounds();
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        double inches = Math.hypot(screen.width() / m.xdpi, screen.height() / m.ydpi);
         return inches >= TABLET_MIN_INCHES ? TABLET_SCALE : PHONE_SCALE;
     }
 
-    // The status and navigation bars (and tablet taskbar) stay visible. On Android 11+
-    // the window is laid out edge-to-edge and the container's insets listener keeps
-    // the page between the bars itself, since it also has to handle the on-screen
-    // keyboard; earlier versions fit the window between the bars on their own.
+    // The status and navigation bars (and tablet taskbar) stay visible. The window is
+    // laid out edge-to-edge and the container's insets listener keeps the page between
+    // the bars itself, since it also has to handle the on-screen keyboard.
     private void setUpWindow() {
         Window window = getWindow();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            WindowManager.LayoutParams attrs = window.getAttributes();
-            attrs.layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            window.setAttributes(attrs);
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false);
-        }
+        WindowManager.LayoutParams attrs = window.getAttributes();
+        attrs.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        window.setAttributes(attrs);
+        window.setDecorFitsSystemWindows(false);
     }
 
     // Keeps the whole window (the WebView and Chromium's fullscreen view alike) away
     // from the input method while a physical keyboard is attached, so no keyboard
     // toolbar pops up over the page when a text field (or Pi Connect's hidden
-    // keyboard-capture input) gets focus. Hardware keys still reach the page directly, translated with
-    // Android's active physical keyboard layout. Only touches the window when the
-    // answer changes: input devices (e.g. BT battery levels) report changes often.
+    // keyboard-capture input) gets focus. Hardware keys still reach the page
+    // directly, translated with Android's active physical keyboard layout. Only
+    // touches the window when the answer changes: input devices (e.g. BT battery
+    // levels) report changes often.
     private void updateImeBlock() {
+        int flag = WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
         boolean block = hasPhysicalKeyboard();
-        if (imeBlocked != null && imeBlocked == block) return;
-        imeBlocked = block;
-        if (block) {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
-        } else {
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
-        }
+        if (block == ((getWindow().getAttributes().flags & flag) != 0)) return;
+        getWindow().setFlags(block ? flag : 0, flag);
     }
 
     // Detachable tablet keyboards often don't set Configuration.keyboard /
@@ -587,7 +561,7 @@ public class MainActivity extends Activity {
         }
 
         if (isStandIn(code)) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && !standInDown) {
+            if (down && e.getRepeatCount() == 0 && !standInDown) {
                 standInDown = true;
                 sendKey(withRemoteMod(e, KeyEvent.ACTION_DOWN, REMOTE_MOD_KEYCODE, REMOTE_MOD_SCANCODE, 0));
             } else if (e.getAction() == KeyEvent.ACTION_UP) {
