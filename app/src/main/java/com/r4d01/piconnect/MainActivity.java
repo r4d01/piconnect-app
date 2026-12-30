@@ -169,6 +169,67 @@ public class MainActivity extends Activity {
             "  document.addEventListener('turbo:load', markPage);" +
             "})();";
 
+    // TEMPORARY diagnostics for the page jumping when typing in the remote shell:
+    // reports focus, keys, scrolls, iframes and view offsets into debugView.
+    private static final String DEBUG_JS =
+            "(function() {" +
+            "  if (window.__piDbg) return;" +
+            "  window.__piDbg = true;" +
+            "  function d(el) {" +
+            "    if (!el) return 'null';" +
+            "    if (el === document) return 'document';" +
+            "    if (!el.tagName) return String(el);" +
+            "    var s = el.tagName.toLowerCase();" +
+            "    if (el.id) s += '#' + el.id;" +
+            "    if (typeof el.className === 'string' && el.className.trim())" +
+            "      s += '.' + el.className.trim().split(/\\s+/).slice(0, 3).join('.');" +
+            "    return s;" +
+            "  }" +
+            "  var lastKey = '-', lastScroll = '-', n = 0;" +
+            "  window.addEventListener('keydown', function(e) {" +
+            "    var k = JSON.stringify(e.key) + ' on ' + d(e.target);" +
+            "    lastKey = k;" +
+            "    setTimeout(function() { lastKey = k + (e.defaultPrevented ? ' (prevented)' : ' (not prevented)'); report(); }, 0);" +
+            "  }, true);" +
+            "  window.addEventListener('scroll', function(e) {" +
+            "    var t = e.target;" +
+            "    n++;" +
+            "    lastScroll = '#' + n + ' ' + d(t) + (t === document ? ' window ' + scrollX + ',' + scrollY" +
+            "        : ' top ' + t.scrollTop + ' of ' + (t.scrollHeight - t.clientHeight));" +
+            "    report();" +
+            "  }, true);" +
+            "  if (window.visualViewport) visualViewport.addEventListener('scroll', function() {" +
+            "    n++;" +
+            "    lastScroll = '#' + n + ' visualViewport';" +
+            "    report();" +
+            "  });" +
+            "  function scrolled() {" +
+            "    var out = [], all = document.querySelectorAll('*');" +
+            "    for (var i = 0; i < all.length && out.length < 5; i++)" +
+            "      if (all[i].scrollTop || all[i].scrollLeft) out.push(d(all[i]) + ' ' + all[i].scrollLeft + ',' + all[i].scrollTop);" +
+            "    return out.join('; ') || 'none';" +
+            "  }" +
+            "  function report() {" +
+            "    var vv = window.visualViewport, fr = document.querySelectorAll('iframe'), frs = [];" +
+            "    for (var i = 0; i < fr.length; i++) frs.push(d(fr[i]) + ' ' + (fr[i].src || '').slice(0, 60));" +
+            "    PiConnectApp.debug([" +
+            "      'page: ' + location.pathname + ' [' + document.documentElement.className + ']'," +
+            "      'focus: ' + d(document.activeElement)," +
+            "      'fullscreen: ' + d(document.fullscreenElement)," +
+            "      'key: ' + lastKey," +
+            "      'scroll: ' + lastScroll," +
+            "      'window: ' + scrollX + ',' + scrollY + (vv ? '  visualViewport: ' + Math.round(vv.offsetLeft) + ',' +" +
+            "          Math.round(vv.offsetTop) + ' x' + vv.scale.toFixed(2) + ' ' + Math.round(vv.width) + 'x' + Math.round(vv.height) : '')," +
+            "      'scrolled: ' + scrolled()," +
+            "      'iframes: ' + (frs.join('; ') || 'none')" +
+            "    ].join('\\n'));" +
+            "  }" +
+            "  setInterval(report, 1000);" +
+            "  report();" +
+            "})();";
+
+    private TextView debugView;
+    private String debugText = "";
     private WebView webView;
     private FrameLayout container;
     private View fullscreenView;
@@ -215,6 +276,15 @@ public class MainActivity extends Activity {
                 Toast.LENGTH_LONG).show();
 
         container = findViewById(R.id.container);
+        WebView.setWebContentsDebuggingEnabled(true);
+        debugView = new TextView(this);
+        debugView.setTextSize(10);
+        debugView.setTextColor(0xFFFFFFFF);
+        debugView.setBackgroundColor(0xB0000000);
+        debugView.setPadding(8, 8, 8, 8);
+        container.addView(debugView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END));
         webView = findViewById(R.id.webview);
 
         // Without wide viewport the page's CSS width equals the WebView's width
@@ -245,6 +315,7 @@ public class MainActivity extends Activity {
                 // Also called after a failed load, which should keep its message.
                 if (!loadFailed) loadProblem.setVisibility(View.GONE);
                 view.evaluateJavascript(PAGE_JS, null);
+                view.evaluateJavascript(DEBUG_JS, null);
             }
 
             @Override
@@ -286,6 +357,10 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         Gravity.TOP | Gravity.START));
                 applyScales();
+                debugView.bringToFront();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    view.setOnScrollChangeListener((v, x, y, ox, oy) -> showDebug());
+                }
                 // INVISIBLE (not GONE) keeps the WebView's size so the page doesn't resize.
                 webView.setVisibility(View.INVISIBLE);
                 notifyPageResized();
@@ -301,6 +376,14 @@ public class MainActivity extends Activity {
             @JavascriptInterface
             public void tap(float cssX, float cssY) {
                 runOnUiThread(() -> tapWebView(cssX, cssY));
+            }
+
+            @JavascriptInterface
+            public void debug(String text) {
+                runOnUiThread(() -> {
+                    debugText = text;
+                    showDebug();
+                });
             }
 
             @JavascriptInterface
@@ -347,7 +430,23 @@ public class MainActivity extends Activity {
             if (r - l != or - ol || b - t != ob - ot) container.post(this::applyScales);
         });
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            webView.setOnScrollChangeListener((v, x, y, ox, oy) -> showDebug());
+        }
+
         webView.loadUrl(HOME_URL);
+    }
+
+    private void showDebug() {
+        StringBuilder s = new StringBuilder(debugText);
+        s.append("\nWebView scroll: ").append(webView.getScrollX()).append(',').append(webView.getScrollY())
+                .append("  size ").append(webView.getWidth()).append('x').append(webView.getHeight())
+                .append("  ime ").append(imeHeight);
+        if (fullscreenView != null) {
+            s.append("\nfullscreen view: ").append(fullscreenView.getClass().getSimpleName())
+                    .append(" scroll ").append(fullscreenView.getScrollX()).append(',').append(fullscreenView.getScrollY());
+        }
+        debugView.setText(s);
     }
 
     // The app only shows Pi Connect's device list and sessions (plus Raspberry Pi ID
