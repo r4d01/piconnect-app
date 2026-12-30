@@ -71,8 +71,10 @@ public class MainActivity extends Activity {
     // On session pages (marked by URL with the piapp-session class) it also keeps the
     // page scrolled to the origin: CSS blocks scrolling by the user, but Pi Connect
     // focuses a hidden input for keyboard capture and the WebView scrolls it into view.
-    // The visual viewport is reset too, by the app (JS can't scroll it): see
-    // resetViewScroll().
+    // The remote shell's hidden textarea is pinned to the terminal's top-left corner:
+    // xterm.js moves it to the cursor, and because of the scaling transform the
+    // WebView treats the bottom part of the screen as hidden and pans the visual
+    // viewport (which JS can't scroll back) to keep it in view while typing.
     // Controls are found by visible label, aria-label or title, not by tag.
     private static final String PAGE_JS =
             "(function() {" +
@@ -124,10 +126,6 @@ public class MainActivity extends Activity {
             "    if ((window.scrollX || window.scrollY) && document.documentElement.classList.contains('piapp-session'))" +
             "      window.scrollTo(0, 0);" +
             "  });" +
-            "  if (window.visualViewport) visualViewport.addEventListener('scroll', function() {" +
-            "    if ((visualViewport.offsetLeft || visualViewport.offsetTop) && document.documentElement.classList.contains('piapp-session'))" +
-            "      PiConnectApp.resetViewScroll();" +
-            "  });" +
             // Pi Connect uses Turbo, whose in-page navigations never reach
             // shouldOverrideUrlLoading, so they're checked here too.
             "  document.addEventListener('turbo:before-visit', function(e) {" +
@@ -143,7 +141,8 @@ public class MainActivity extends Activity {
             "  style.textContent =" +
             "      'html.piapp-devices body *:not(:has(main)):not(main):not(main *) { display: none !important; }' +" +
             "      'html.piapp-devices main a.link[href^=\"/devices/\"] { pointer-events: none; text-decoration: none; }' +" +
-            "      'html.piapp-session, html.piapp-session body { overflow: hidden !important; overscroll-behavior: none !important; }';" +
+            "      'html.piapp-session, html.piapp-session body { overflow: hidden !important; overscroll-behavior: none !important; }' +" +
+            "      'html.piapp-session .xterm-helper-textarea { top: 0 !important; left: 0 !important; }';" +
             "  document.head.appendChild(style);" +
             "  function markPage() {" +
             "    var c = document.documentElement.classList;" +
@@ -286,11 +285,6 @@ public class MainActivity extends Activity {
             @JavascriptInterface
             public void tap(float cssX, float cssY) {
                 runOnUiThread(() -> tapWebView(cssX, cssY));
-            }
-
-            @JavascriptInterface
-            public void resetViewScroll() {
-                runOnUiThread(() -> webView.scrollTo(0, 0));
             }
 
             @JavascriptInterface
